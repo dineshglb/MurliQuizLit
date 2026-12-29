@@ -1,0 +1,1223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Murli Quiz</title>
+
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+  :root {
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --glass-bg: rgba(255, 255, 255, 0.66);
+    --glass-border: rgba(255, 255, 255, 0.92);
+    --glass-shadow: 0 14px 44px rgba(24, 30, 66, 0.08);
+    --color-text-primary: #141622; 
+    --color-text-secondary: #565b73;
+    --color-accent: #4f46e5;
+    --color-accent-2: #ec4899;
+    --color-accent-3: #06b6d4;
+    --color-success: #10b981; 
+    --color-error: #ef4444; 
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body { 
+    background-color: #f4f5fb;
+    background-image: 
+      radial-gradient(circle at 12% 12%, rgba(129, 140, 248, 0.34) 0%, transparent 42%),
+      radial-gradient(circle at 88% 16%, rgba(56, 189, 248, 0.28) 0%, transparent 40%),
+      radial-gradient(circle at 78% 86%, rgba(244, 114, 182, 0.26) 0%, transparent 44%),
+      radial-gradient(#c7d2fe 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 100% 100%, 22px 22px;
+    background-attachment: fixed;
+    font-family: var(--font-sans);
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    padding: 22px 15px;
+    color: var(--color-text-primary);
+  }
+
+  #app { width: 100%; max-width: 1040px; position: relative; }
+  .narrow-view { max-width: 600px; margin: 0 auto; }
+
+  .glass-card {
+    background: var(--glass-bg);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-shadow);
+    border-radius: 30px;
+    padding: 26px 22px;
+    text-align: center;
+  }
+
+  .overlay {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(10px);
+    display: flex; justify-content: center; align-items: center; z-index: 1000;
+  }
+
+  .input-field {
+    width: 100%; padding: 16px; border-radius: 16px; border: 1px solid rgba(0,0,0,0.1);
+    margin-bottom: 20px; font-size: 16px; outline: none; text-align: center;
+  }
+
+  .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .lbl { font-size: 13px; font-weight: 700; color: var(--color-text-secondary); text-transform: uppercase; letter-spacing: 0.6px; }
+
+  .prog-bg { height: 7px; background: rgba(0,0,0,0.06); border-radius: 99px; margin-bottom: 24px; overflow: hidden; }
+  .prog-fill { height: 100%; background: linear-gradient(90deg, var(--color-accent), var(--color-accent-2)); transition: width 0.4s; }
+  .question-text { font-size: 18px; font-weight: 600; line-height: 1.55; margin-bottom: 24px; min-height: 54px; }
+  .answer-area { 
+    min-height: 70px; background: rgba(255, 255, 255, 0.45); border: 2px dashed rgba(79, 70, 229, 0.22); 
+    border-radius: 22px; display: flex; flex-wrap: wrap; gap: 10px; padding: 12px; margin-bottom: 30px; justify-content: center; 
+  }
+  .bubble-pool { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+  .bubble { 
+    background: white; border-radius: 20px; padding: 12px 18px; font-size: 16px; 
+    cursor: pointer; box-shadow: 0 5px 14px rgba(24, 30, 66, 0.06); transition: 0.14s;
+  }
+  .answer-area .bubble { background: var(--color-accent); color: white; }
+  .bubble-correct { background: var(--color-success) !important; color: white; }
+  .bubble-wrong { background: var(--color-error) !important; color: white; }
+    
+  .hidden { display: none !important; }
+  .locked { pointer-events: none; }
+    
+  .btn-primary { 
+    padding: 15px 24px; font-size: 15px; font-weight: 700; border-radius: 999px; 
+    background: linear-gradient(135deg, #4f46e5, #2563eb); color: white; border: none; width: 100%; cursor: pointer;
+    box-shadow: 0 8px 20px rgba(79, 70, 229, 0.24); transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 10px 24px rgba(79, 70, 229, 0.32); }
+  .btn-primary:active { transform: scale(0.98); }
+
+  .btn-wrapped {
+    background: linear-gradient(135deg, #ec4899 0%, #6366f1 55%, #06b6d4 100%);
+    background-size: 200% 200%;
+    box-shadow: 0 10px 26px rgba(99, 102, 241, 0.35);
+    animation: gradientShift 5s ease infinite;
+  }
+  @keyframes gradientShift {
+    0% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+  }
+
+  .lb-container { text-align: left; margin-top: 20px; background: rgba(255,255,255,0.52); border-radius: 22px; padding: 15px; }
+  .lb-item { margin-bottom: 10px; border-bottom: 1px solid rgba(0,0,0,0.05); padding-bottom: 8px; }
+  .lb-name { font-weight: 600; font-size: 15px; }
+  .lb-score { font-weight: 700; color: var(--color-accent); font-size: 15px; }
+
+  /* ===== CREATIVE YEAR-END WRAPPED STUDIO ===== */
+  .hero-banner {
+    position: relative;
+    overflow: hidden;
+    border-radius: 24px;
+    padding: 20px 22px;
+    background: linear-gradient(125deg, #1e1b4b 0%, #312e81 48%, #701a75 100%);
+    color: #fff;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 14px;
+    box-shadow: 0 14px 32px rgba(49, 46, 129, 0.25);
+  }
+  .hero-banner::after {
+    content: "";
+    position: absolute;
+    width: 240px; height: 240px;
+    right: -60px; top: -90px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(244,114,182,0.45), transparent 70%);
+    pointer-events: none;
+  }
+  .hero-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase;
+    padding: 5px 11px; border-radius: 999px;
+    background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.24);
+    margin-bottom: 8px;
+  }
+  .hero-title { font-size: 24px; font-weight: 800; letter-spacing: -0.3px; }
+  .hero-sub { font-size: 13px; opacity: 0.86; margin-top: 3px; }
+
+  .podium-section {
+    margin-top: 16px;
+    background: rgba(255, 255, 255, 0.46);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    border-radius: 22px;
+    padding: 14px 16px;
+    text-align: left;
+  }
+  .podium-section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 11px;
+  }
+  .podium-heading {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.65px;
+    color: var(--color-text-primary);
+  }
+  .podium-tag {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 10px;
+    border-radius: 999px;
+  }
+  .tag-score { background: rgba(79, 70, 229, 0.14); color: #4338ca; }
+  .tag-days { background: rgba(16, 185, 129, 0.16); color: #047857; }
+  .tag-speed { background: rgba(236, 72, 153, 0.15); color: #be185d; }
+
+  .slider-bar {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
+    margin-bottom: 12px; padding: 9px 12px; border-radius: 14px;
+    background: rgba(255, 255, 255, 0.72); border: 1px solid rgba(79, 70, 229, 0.12);
+    font-size: 12px; font-weight: 700; color: var(--color-text-secondary);
+  }
+  .slider-bar input[type="range"] { flex: 1; min-width: 140px; accent-color: var(--color-accent-2); cursor: pointer; }
+
+  .podium-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  @media (max-width: 680px) { .podium-strip { grid-template-columns: 1fr; } }
+  .podium-card {
+    position: relative; background: rgba(255, 255, 255, 0.82);
+    border: 1px solid rgba(255, 255, 255, 0.96); border-radius: 20px;
+    padding: 13px 15px; text-align: left; cursor: pointer;
+    transition: transform 0.18s ease, box-shadow 0.18s ease; overflow: hidden;
+  }
+  .podium-card:hover { transform: translateY(-3px); box-shadow: 0 12px 24px rgba(79, 70, 229, 0.14); }
+  .podium-card.rank-1 { border-left: 5px solid #f59e0b; }
+  .podium-card.rank-2 { border-left: 5px solid #94a3b8; }
+  .podium-card.rank-3 { border-left: 5px solid #d97706; }
+  .podium-card.days-card.rank-1 { border-left-color: #10b981; }
+  .podium-card.speed-card.rank-1 { border-left-color: #ec4899; }
+  .podium-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .podium-name { font-size: 15px; font-weight: 800; }
+  .podium-pts { font-size: 14px; font-weight: 800; color: var(--color-accent); white-space: nowrap; }
+  .podium-card.days-card .podium-pts { color: #059669; }
+  .podium-card.speed-card .podium-pts { color: #db2777; }
+  .podium-meta { font-size: 12px; color: var(--color-text-secondary); margin-top: 4px; }
+
+  .wrapped-top-row {
+    display: grid; grid-template-columns: 1.45fr 1fr; gap: 16px;
+    margin-top: 16px; align-items: start;
+  }
+  @media (max-width: 760px) { .wrapped-top-row { grid-template-columns: 1fr; } }
+
+  .panel-box {
+    background: rgba(255, 255, 255, 0.74); border: 1px solid rgba(255, 255, 255, 0.95);
+    border-radius: 24px; padding: 18px; text-align: left;
+    box-shadow: 0 6px 20px rgba(24, 30, 66, 0.04);
+  }
+  .panel-title {
+    font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.7px;
+    color: var(--color-text-secondary); margin-bottom: 12px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+
+  .modern-select-wrap { position: relative; width: 100%; }
+  .modern-select {
+    width: 100%; appearance: none; -webkit-appearance: none; background: #ffffff;
+    border: 2px solid rgba(79, 70, 229, 0.24); border-radius: 18px;
+    padding: 15px 46px 15px 16px; font-size: 15px; font-weight: 700;
+    color: var(--color-text-primary); box-shadow: 0 6px 20px rgba(79, 70, 229, 0.08);
+    cursor: pointer; outline: none; transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .modern-select:focus, .modern-select:hover { border-color: var(--color-accent); box-shadow: 0 8px 26px rgba(79, 70, 229, 0.18); }
+  .modern-select-wrap::after { content: "▾"; position: absolute; right: 18px; top: 50%; transform: translateY(-50%); font-size: 16px; color: var(--color-accent); pointer-events: none; }
+
+  .selector-chip-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .mini-chip {
+    border: none; border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 700;
+    background: rgba(79, 70, 229, 0.1); color: var(--color-accent); cursor: pointer; transition: all 0.15s ease;
+  }
+  .mini-chip:hover { background: var(--color-accent); color: #fff; }
+
+  .table-scroll { max-height: 315px; overflow-y: auto; border-radius: 16px; }
+  table.stats-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.stats-table th {
+    position: sticky; top: 0; background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(8px);
+    padding: 10px 8px; text-align: left; font-size: 11px; text-transform: uppercase;
+    color: var(--color-text-secondary); border-bottom: 1px solid rgba(0,0,0,0.08); z-index: 2;
+  }
+  table.stats-table td { padding: 10px 8px; border-bottom: 1px solid rgba(0,0,0,0.05); cursor: pointer; transition: background 0.15s; }
+  table.stats-table tr:hover td { background: rgba(79, 70, 229, 0.07); }
+  table.stats-table tr.active-row td { background: rgba(79, 70, 229, 0.15); font-weight: 700; }
+  .badge-rank { display: inline-block; min-width: 24px; text-align: center; font-weight: 800; }
+
+  .mini-bar-track { height: 6px; width: 100%; background: rgba(79, 70, 229, 0.12); border-radius: 999px; overflow: hidden; margin-top: 4px; }
+  .mini-bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--color-accent), var(--color-accent-2)); }
+
+  /* Player Spotlight & Blessing Card */
+  #player-spotlight { margin-top: 20px; animation: fadeSlideUp 0.35s ease; }
+  @keyframes fadeSlideUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+
+  .spotlight-header {
+    background: linear-gradient(135deg, rgba(79,70,229,0.12), rgba(236,72,153,0.12), rgba(6,182,212,0.12));
+    border: 1px solid rgba(255,255,255,0.92); border-radius: 24px; padding: 20px; text-align: center; margin-bottom: 16px;
+  }
+  .spotlight-name { font-size: 26px; font-weight: 900; letter-spacing: -0.4px; }
+  .spotlight-sub { font-size: 13px; color: var(--color-text-secondary); margin-top: 4px; font-weight: 600; }
+
+  .blessing-card {
+    position: relative;
+    overflow: hidden;
+    border-radius: 26px;
+    margin-bottom: 18px;
+    text-align: center;
+    background: linear-gradient(145deg, #2e1065 0%, #4c1d95 36%, #9d174d 76%, #b45309 100%);
+    border: 2px solid rgba(253, 224, 71, 0.65);
+    box-shadow: 0 18px 40px rgba(76, 29, 149, 0.25);
+    color: #fff;
+  }
+  .blessing-hero-img-wrap {
+    position: relative;
+    width: 100%;
+    max-height: 310px;
+    overflow: hidden;
+    background: radial-gradient(circle at center, rgba(253,224,71,0.22), rgba(30,27,75,0.95));
+  }
+  .blessing-hero-img {
+    width: 100%;
+    height: 310px;
+    object-fit: cover;
+    object-position: center 20%;
+    display: block;
+  }
+  .blessing-img-overlay {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to top, rgba(46, 16, 101, 0.96) 0%, rgba(46, 16, 101, 0.18) 55%, rgba(253, 224, 71, 0.12) 100%);
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 16px 20px;
+  }
+  .blessing-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.75px;
+    color: #fef08a; background: rgba(15, 23, 42, 0.55); border: 1px solid rgba(253, 224, 71, 0.45);
+    padding: 5px 12px; border-radius: 999px;
+  }
+  .blessing-actions { display: flex; gap: 8px; }
+  .blessing-btn {
+    border: 1px solid rgba(255,255,255,0.35); border-radius: 999px; padding: 7px 14px;
+    font-size: 12px; font-weight: 700; background: rgba(255,255,255,0.18); color: #fff;
+    cursor: pointer; backdrop-filter: blur(8px); transition: all 0.15s ease;
+  }
+  .blessing-btn:hover { background: #fde047; color: #1e1b4b; }
+
+  .blessing-body { padding: 22px 24px 16px; }
+  .blessing-for { font-size: 13px; font-weight: 700; color: #fde047; letter-spacing: 0.4px; margin-bottom: 6px; }
+  .blessing-quote {
+    font-size: 17px; line-height: 1.65; font-weight: 600; color: #fff;
+    max-width: 780px; margin: 0 auto;
+  }
+  .blessing-ny-footer {
+    background: linear-gradient(90deg, rgba(253,224,71,0.22), rgba(244,114,182,0.28), rgba(56,189,248,0.24));
+    border-top: 1px solid rgba(253,224,71,0.45);
+    padding: 14px 20px;
+    font-size: 15px;
+    font-weight: 800;
+    color: #fef08a;
+    letter-spacing: 0.4px;
+  }
+
+  .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 16px; }
+  @media (max-width: 600px) { .kpi-row { grid-template-columns: repeat(2, 1fr); } }
+  .kpi-box {
+    background: rgba(255, 255, 255, 0.88); border-radius: 18px; padding: 13px 10px;
+    box-shadow: 0 4px 14px rgba(24, 30, 66, 0.04);
+  }
+  .kpi-val { font-size: 20px; font-weight: 900; color: var(--color-accent); }
+  .kpi-lbl { font-size: 11px; font-weight: 700; color: var(--color-text-secondary); text-transform: uppercase; margin-top: 3px; }
+
+  .charts-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+  @media (max-width: 780px) { .charts-grid { grid-template-columns: 1fr; } }
+  .chart-card {
+    position: relative; background: rgba(255, 255, 255, 0.8);
+    border: 1px solid rgba(255, 255, 255, 0.95); border-radius: 24px; padding: 18px; text-align: left;
+  }
+  .chart-card.full-span { grid-column: 1 / -1; }
+  .chart-title {
+    font-size: 12px; font-weight: 800; color: var(--color-text-primary);
+    margin-bottom: 12px; text-align: center; text-transform: uppercase; letter-spacing: 0.6px;
+  }
+  .ring-center-label {
+    position: absolute; left: 50%; top: 53%; transform: translate(-50%, -50%);
+    text-align: center; pointer-events: none;
+  }
+  .ring-pct { font-size: 26px; font-weight: 900; color: var(--color-success); line-height: 1; }
+  .ring-sub { font-size: 10px; font-weight: 700; color: var(--color-text-secondary); text-transform: uppercase; margin-top: 3px; }
+
+  .empty-state {
+    background: rgba(255, 255, 255, 0.52); border: 2px dashed rgba(79, 70, 229, 0.25);
+    border-radius: 24px; padding: 38px 20px; margin-top: 18px;
+    color: var(--color-text-secondary); font-size: 15px; font-weight: 600;
+  }
+</style>
+</head>
+<body>
+
+<div id="app">
+    <div id="name-modal" class="overlay">
+        <div class="glass-card" style="width: 90%; max-width: 400px;">
+            <h2 style="margin-bottom:15px;">Welcome</h2>
+            <p style="margin-bottom:20px; color:var(--color-text-secondary);">Enter your name to start the daily Murli quiz.</p>
+            <input type="text" id="player-name-input" class="input-field" placeholder="Your Name">
+            <button class="btn-primary" onclick="startWithValidation()">Start Quiz</button>
+            <button class="btn-primary btn-wrapped" style="margin-top:12px;" onclick="openYearEndFromModal()">✨ 2026 Year-End Studio (Jul–Dec)</button>
+        </div>
+    </div>
+
+    <div id="game-container" class="hidden"></div>
+</div>
+
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyDqoqpUFUkShdXMy21MEWhKsHKFlQUyNPo",
+  authDomain: "murliquizleaderboard.firebaseapp.com",
+  projectId: "murliquizleaderboard",
+  storageBucket: "murliquizleaderboard.firebasestorage.app",
+  messagingSenderId: "22978189390",
+  appId: "1:22978189390:web:3b8cc0e44d12e181288b1f"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+// Image path for Avyakt Bapdada blessing banner
+const BLESSING_IMAGE_SRC = "./ABD.jpg";
+
+// 50 Brahma Kumaris–inspired blessings
+const BK_BLESSINGS_50 = [
+  "May you remain an embodiment of peace, spreading quiet light wherever you go.",
+  "May every thought you create be pure, elevating, and full of good wishes.",
+  "May you stay detached from Maya’s storms and enjoy your Father’s loving company.",
+  "May your intellect remain sharp, clear, and always connected to the Ocean of Knowledge.",
+  "May you be a master almighty authority, victorious over every subtle weakness.",
+  "May your drishti (vision) give others the experience of peace and belonging.",
+  "May you turn every obstacle into a stepping stone for spiritual elevation.",
+  "May you remain soul-conscious effortlessly, even in the midst of busy action.",
+  "May your words always heal, inspire, and bring comfort to every heart.",
+  "May you experience constant lightness by offering all worries to Baba.",
+  "May you be a true world benefactor, sharing treasures of knowledge with humility.",
+  "May your yoga be a blazing fire that burns away old sanskars in a second.",
+  "May you stay double-light, moving forward with joy and zero burden.",
+  "May you remain a lighthouse and might-house for souls searching for direction.",
+  "May your patience be unshakeable, transforming opposition into cooperation.",
+  "May you carry the crown of humility and the tilak of remembrance together.",
+  "May you recognize every scene as a passing drama and remain a peaceful observer.",
+  "May your remembrance be uninterrupted like a steady, unbroken connection.",
+  "May you be an angel of mercy, offering forgiveness and goodwill to all.",
+  "May your stage stay high, untouched by praise or criticism.",
+  "May you conserve your energy in remembrance and spend it wisely in service.",
+  "May you experience sweet supersensuous joy in every moment of Brahmin life.",
+  "May you remain fearless, knowing the Almighty is always by your side.",
+  "May your sanskars become angelic, soft, and naturally harmonious.",
+  "May you bring harmony into your family through silent, powerful vibrations.",
+  "May you stay economically wise with thoughts, words, time, and wealth.",
+  "May you be a trustee of all blessings, never claiming ownership.",
+  "May your faith remain rock-solid, even when results take time to appear.",
+  "May you radiate contentment, needing nothing outside of Baba’s love.",
+  "May you master the art of full-stop: ending waste thoughts immediately.",
+  "May you be a jewel of contentment, multiplying happiness in every gathering.",
+  "May your service be accurate, selfless, and backed by pure tapasya.",
+  "May you remain sweet in nature, uniting hearts with sincerity.",
+  "May you stay awake in awareness, never slipping into carelessness.",
+  "May you become an embodiment of success through discipline and self-checking.",
+  "May you experience the coolness of remembrance amidst the heat of the world.",
+  "May you remain a victorious Pandava, claiming your full birthright.",
+  "May your heart be spacious enough to embrace every soul with respect.",
+  "May you turn every remembrance into a bank balance for 21 births.",
+  "May you stay anchored in truth, fearless before any test.",
+  "May you carry the fragrance of purity, elevating the atmosphere around you.",
+  "May you remain steady like a mountain and gentle like a lotus.",
+  "May you be a co-operative instrument in the Confluence Age task.",
+  "May you stay free from comparison and celebrate every soul’s uniqueness.",
+  "May you experience deep rest in the soul’s home whenever you pause.",
+  "May you shine with divine virtues, making Murli points a living reality.",
+  "May you remain cheerful and courageous, turning every day into a festival.",
+  "May you stay connected to the Seed so every branch of your life flourishes.",
+  "May you become a complete, angelic instrument ready for the golden dawn.",
+  "May Bapdada’s canopy of protection shelter you and your family through all seasons."
+];
+
+// 1. GAME DATA (29-12-2026)
+const questions = [
+  { 
+    q: "_________ வருவதால் பாவங்கள் நடைபெறுகின்றன அதனால் தேகி (ஆத்ம) அபிமானி ஆகுங்கள், இது _________ இதில் எவ்வளவு சேமிக்கிறீர்களோ அந்த அளவு 21 பிறவிகளுக்கு பலன் அடைவீர்கள்.", 
+    correctOrder: ["தேக அபிமானத்தில்", "ஈஸ்வரிய வங்கி."], 
+    options: ["தேக அபிமானத்தில்", "ஈஸ்வரிய வங்கி.", "மாயையின் எண்ணத்தில்", "சிவபாபாவின் உண்டியல்.", "அகங்காரத்தில்", "தெய்வீகப் பெட்டகம்.", "கோபத்தில்", "ஞானப் பொக்கிஷம்."] 
+  },
+  { 
+    q: "சத்யுகத்தில் அனைவரின் கர்மமும் _________ ஆகி விடுகின்றது, இங்கே மனிதர்கள் செய்கின்ற கர்மம் _________ ஆகி விடுகின்றது.", 
+    correctOrder: ["அகர்மமாக (எதிர் விளைவு இல்லாததாக)", "விகர்மமாக (எதிர் விளைவு உள்ளவையாக)"], 
+    options: ["அகர்மமாக (எதிர் விளைவு இல்லாததாக)", "விகர்மமாக (எதிர் விளைவு உள்ளவையாக)", "சுகர்மமாக", "பாவமாக", "புண்ணியமாக", "சாதாரணமாக", "தெய்வீகமாக", "துக்கமாக"] 
+  },
+  { 
+    q: "நீங்கள் _________ பிராமணர்கள், பாபாவின் அசலான குழந்தைகளாக இல்லை அல்லவா? அது போல் நீங்களும் _________ மூலம் பிராமணர் ஆகியிருக்கிறீர்கள்.", 
+    correctOrder: ["முகவம்சாவளி", "பிரம்மா"], 
+    options: ["முகவம்சாவளி", "பிரம்மா", "சூரியவம்சாவளி", "தாதா", "குலவம்சாவளி", "சிவபாபா", "தேவவம்சாவளி", "சரஸ்வதி"] 
+  },
+  { 
+    q: "அந்தப் பண்டாக்கள் தீர்த்த யாத்திரையில் ஏமாற்றமடைய வைக்கின்றனர் நீங்கள் _________ , _________ ஆகிய சிவபாபாவின் குழந்தைகளும் பண்டாக்கள்.", 
+    correctOrder: ["ஆன்மிக வழிகாட்டிகள்.", "பாண்டவ சம்பிரதாயத்தினராகிய"], 
+    options: ["ஆன்மிக வழிகாட்டிகள்.", "பாண்டவ சம்பிரதாயத்தினராகிய", "ஆன்மிக தூதர்கள்.", "பிராமண குலத்தினராகிய", "ராஜயோகிகள்.", "தேவதா வம்சத்தினராகிய", "சேவாதாரிகள்.", "சக்தி சேனையினராகிய"] 
+  },
+  { 
+    q: "பாபா புரிய வைத்துள்ளார் ஏழையின் _________ பணக்காரரின் _________ சமம்.", 
+    correctOrder: ["ஒரு பைசா,", "ஒரு ரூபாய்க்குச்"], 
+    options: ["ஒரு பைசா,", "ஒரு ரூபாய்க்குச்", "ஒரு நாணயம்,", "நூறு ரூபாய்க்குச்", "ஒரு சோழி,", "ஒரு தங்கத்திற்குச்", "ஒரு துளி,", "ஒரு கடலுக்குச்"] 
+  },
+  { 
+    q: "பிரம்மா பாபா சொல்கிறார் எனக்கும் எப்போது சாட்சாத்காரம் ஆயிற்றோ அப்போது நான் _________ இருந்தேன், அங்கே எப்போதும் _________ இருக்கும்.", 
+    correctOrder: ["மலை மீது", "வசந்தகாலமாக"], 
+    options: ["மலை மீது", "வசந்தகாலமாக", "மதுபனில்", "சுகதாமமாக", "ஆபு மலையில்", "சதோபிரதானமாக", "அறையில்", "மகிழ்ச்சியாக"] 
+  },
+  { 
+    q: "உண்மையான மனம் இருந்தால் _________ திருப்தியடைவார், நீங்கள் _________ (மெசஞ்சர்) குழந்தைகள்.", 
+    correctOrder: ["பிரபு", "தெய்வீக செய்தி அளிப்பவரின்"], 
+    options: ["பிரபு", "தெய்வீக செய்தி அளிப்பவரின்", "பாபா", "ஞானக்கடலின்", "சிவபாபா", "பரமபிதாவின்", "தந்தை", "வழிகாட்டியின்"] 
+  },
+  { 
+    q: "உள்ளுக்குள் ஏதேனும் குறை இருக்குமானால் அதை வெளியேற்றி விட வேண்டும் _________ உள்ளவராக இருக்க வேண்டும், நேரம் கிடைக்கும் போதெல்லாம் _________ இருந்து வருமானத்தைச் சேமிக்க வேண்டும்.", 
+    correctOrder: ["உண்மையான மனம்", "நினைவு யாத்திரையில்"], 
+    options: ["உண்மையான மனம்", "நினைவு யாத்திரையில்", "தூய்மையான உள்ளம்", "ஆத்ம அபிமானத்தில்", "இனிமையான சுபாவம்", "ராஜயோகத்தில்", "அமைதியான புத்தி", "சேவைக் களத்தில்"] 
+  },
+  { 
+    q: "_________ (கனெக்ஷன்) மூலம் தாக்கத்தை (கரண்டை) அனுபவம் செய்யும் எப்பொழுதும் மாயாஜீத் வெற்றியாளர் ஆகுக, _________ என்பவர் நல்ல மற்றும் தீய கர்மங்களைச் செய்பவர்களின் பிரபாவத்திலிருந்து விடுபட்டிருப்பவர்.", 
+    correctOrder: ["துண்டிக்கப்படாத தொடர்பு", "தபஸ்வி"], 
+    options: ["துண்டிக்கப்படாத தொடர்பு", "தபஸ்வி", "தூய்மையான நினைவு", "கர்மயோகி", "சக்திசாலியான யோகம்", "ராஜயோகி", "நிலையான அன்பு", "சாட்சி சொரூபம்"] 
+  },
+  { 
+    q: "அசரீரி ஆவதென்பது _________ இந்திரம் ஆகும், _________ ஆவது தான் வயர்லெஸ் செட்டின் இயக்கம் (செட்டிங்) ஆகும்.", 
+    correctOrder: ["கம்பியற்ற (வயர்லெஸ் செட்)", "நிர்விகாரி"], 
+    options: ["கம்பியற்ற (வயர்லெஸ் செட்)", "நிர்விகாரி", "சக்திவாய்ந்த", "ஆத்ம அபிமானி", "ஒளிமயமான", "விதேஹி", "தெய்வீக", "சம்பூரண"] 
+  }
+];
+
+let currentLevel = 0, score = 0, selectedBubbles = [], startTime = null, playerName = "", currentDocId = null;
+
+// Wrapped State
+let wrappedPlayersMap = {};
+let wrappedAllPlayers = [];
+let wrappedMaxCompletedDays = 1;
+let wrappedLightningRatio = 0.5;
+let wrappedSelectedKey = "";
+let wrappedBlessingIndexByKey = {};
+let monthlyChartInstance = null;
+let accuracyChartInstance = null;
+let radarChartInstance = null;
+let dailyChartInstance = null;
+
+function formatTotalTime(totalSec) {
+    if (!totalSec) return '0s';
+    const hrs = Math.floor(totalSec / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
+    const secs = Math.round(totalSec % 60);
+    const parts = [];
+    if (hrs > 0) parts.push(`${hrs}h`);
+    if (mins > 0 || hrs > 0) parts.push(`${mins}m`);
+    parts.push(`${secs}s`);
+    return parts.join(' ');
+}
+
+function openYearEndFromModal() {
+    document.getElementById('name-modal').classList.add('hidden');
+    document.getElementById('game-container').classList.remove('hidden');
+    showYearEndStats();
+}
+
+async function startWithValidation() {
+    const input = document.getElementById('player-name-input');
+    playerName = input.value.trim();
+    if (playerName.length < 1) return alert("Please enter a valid name");
+
+    document.getElementById('name-modal').classList.add('hidden');
+    document.getElementById('game-container').classList.remove('hidden');
+    
+    const entry = await db.collection("leaderboard").add({
+        name: playerName,
+        score: 0,
+        status: "started",
+        timestamp: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    currentDocId = entry.id;
+    initGame();
+}
+
+function initGame() {
+    currentLevel = 0; score = 0; startTime = Date.now();
+    document.getElementById('game-container').innerHTML = `
+        <div class="glass-card narrow-view">
+            <div class="topbar">
+                <span class="lbl" id="q-lbl">Q 1 / ${questions.length}</span>
+                <span class="scr">Score: <span id="s-lbl">0</span></span>
+            </div>
+            <div class="prog-bg"><div class="prog-fill" id="prog-bar" style="width:0%"></div></div>
+            <div id="question" class="question-text"></div>
+            <div id="answer-area" class="answer-area"></div>
+            <div id="bubble-pool" class="bubble-pool"></div>
+        </div>`;
+    loadLevel();
+}
+
+function loadLevel() {
+    if (currentLevel >= questions.length) { finishGame(); return; }
+    const data = questions[currentLevel];
+    document.getElementById('q-lbl').innerText = `Q ${currentLevel + 1} / ${questions.length}`;
+    document.getElementById('prog-bar').style.width = `${(currentLevel / questions.length) * 100}%`;
+    
+    const pool = document.getElementById('bubble-pool'), ans = document.getElementById('answer-area');
+    document.getElementById('question').innerHTML = data.q;
+    ans.innerHTML = ''; pool.innerHTML = ''; ans.classList.remove('locked');
+    selectedBubbles = [];
+
+    [...data.options].sort(() => Math.random() - 0.5).forEach(word => {
+        const b = document.createElement('div'); b.className = 'bubble'; b.innerText = word;
+        b.onclick = () => {
+            b.classList.add('hidden');
+            selectedBubbles.push(word);
+            const clone = document.createElement('div'); clone.className = 'bubble'; clone.innerText = word;
+            clone.onclick = () => { if(!ans.classList.contains('locked')) { clone.remove(); b.classList.remove('hidden'); selectedBubbles = selectedBubbles.filter(w => w !== word); } };
+            ans.appendChild(clone);
+            if (selectedBubbles.length === data.correctOrder.length) checkAnswer();
+        };
+        pool.appendChild(b);
+    });
+}
+
+function checkAnswer() {
+    const ansArea = document.getElementById('answer-area');
+    ansArea.classList.add('locked');
+    const correct = questions[currentLevel].correctOrder;
+    let isCorrect = selectedBubbles.every((val, i) => val === correct[i]);
+
+    const items = ansArea.querySelectorAll('.bubble');
+    selectedBubbles.forEach((val, i) => items[i].classList.add(val === correct[i] ? 'bubble-correct' : 'bubble-wrong'));
+
+    if (isCorrect) {
+        score++;
+        document.getElementById('s-lbl').innerText = score;
+        db.collection("leaderboard").doc(currentDocId).update({ score: score });
+    }
+    setTimeout(() => { currentLevel++; loadLevel(); }, 1500);
+}
+
+function finishGame() {
+    const totalSeconds = Math.floor((Date.now() - startTime) / 1000);
+    db.collection("leaderboard").doc(currentDocId).update({
+        status: "completed",
+        durationSeconds: totalSeconds,
+        timeTaken: `${Math.floor(totalSeconds/60)}m ${totalSeconds%60}s`
+    }).then(showLeaderboard);
+}
+
+function showLeaderboard() {
+    const today = new Date(); today.setHours(0,0,0,0);
+    db.collection("leaderboard").where("timestamp", ">=", today).orderBy("timestamp", "desc").get().then(snap => {
+        let scores = [];
+        snap.forEach(doc => scores.push(doc.data()));
+        scores.sort((a,b) => b.score - a.score);
+
+        let list = scores.slice(0, 10).map(s => {
+            const statusText = s.status === 'completed' ? 'Finished' : 'Incomplete';
+            const durationText = s.timeTaken ? ` • ⏱️ ${s.timeTaken}` : '';
+            let attemptTimeStr = '';
+            if (s.timestamp) {
+                const dateObj = s.timestamp.toDate ? s.timestamp.toDate() : new Date(s.timestamp);
+                attemptTimeStr = ` • 🕒 ${dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+            }
+            return `
+            <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid rgba(0,0,0,0.05);">
+                <span>
+                    <b>${s.name}</b><br>
+                    <small style="color:var(--color-text-secondary);">${statusText}${durationText}${attemptTimeStr}</small>
+                </span>
+                <span style="color:var(--color-accent); font-weight:700;">${s.score} pts</span>
+            </div>`;
+        }).join('');
+
+        document.getElementById('game-container').innerHTML = `
+            <div class="glass-card narrow-view">
+                <h1>Quiz Over!</h1>
+                <div style="font-size:48px; margin:20px 0;">${score} / ${questions.length}</div>
+                <div class="lb-container">
+                    <h4 style="text-align:center; margin-bottom:10px;">TODAY'S ACTIVITY</h4>
+                    ${list}
+                </div>
+                <button class="btn-primary" style="margin-top:20px;" onclick="location.reload()">Play Again</button>
+                <button class="btn-primary" style="margin-top:12px; background:#5856d6;" onclick="showMonthlyTop5()">View Previous Month Toppers</button>
+                <button class="btn-primary btn-wrapped" style="margin-top:12px;" onclick="showYearEndStats()">✨ 2026 Year-End Studio (Jul–Dec)</button>
+            </div>`;
+    });
+}
+
+async function showMonthlyTop5() {
+  const container = document.getElementById('game-container');
+  container.innerHTML = `<div class="glass-card narrow-view"><div class="question-text">Calculating Monthly Report...</div></div>`;
+
+  const now = new Date();
+  const start = new Date(now.getFullYear(), now.getMonth() - 1, 1, 0, 0, 0, 0);
+  const end = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
+
+  try {
+    const snap = await db.collection("leaderboard").where("timestamp", ">=", start).where("timestamp", "<=", end).get();
+    const docs = [];
+    snap.forEach(doc => docs.push(doc.data()));
+    docs.sort((a, b) => (a.timestamp?.toDate()?.getTime() || 0) - (b.timestamp?.toDate()?.getTime() || 0));
+
+    const firstAttempts = {};
+    docs.forEach(d => {
+      let n = (d.name || "").trim();
+      let lower = n.toLowerCase();
+      if (lower === "player" || lower === "testrun" || n.length <= 2) return;
+      const ts = d.timestamp?.toDate();
+      if (!ts) return;
+      const uniqueKey = `${lower}_${ts.getFullYear()}-${ts.getMonth() + 1}-${ts.getDate()}`;
+      if (!firstAttempts[uniqueKey]) {
+        firstAttempts[uniqueKey] = {
+          name: n.charAt(0).toUpperCase() + n.slice(1).toLowerCase(),
+          score: d.score || 0,
+          duration: d.durationSeconds || 0
+        };
+      }
+    });
+
+    const totals = {};
+    Object.values(firstAttempts).forEach(entry => {
+      if (!totals[entry.name]) totals[entry.name] = { score: 0, duration: 0 };
+      totals[entry.name].score += entry.score;
+      totals[entry.name].duration += entry.duration;
+    });
+
+    const top5 = Object.keys(totals)
+      .map(n => ({ n, s: totals[n].score, d: totals[n].duration }))
+      .sort((a, b) => (b.s !== a.s ? b.s - a.s : a.d - b.d))
+      .slice(0, 5);
+
+    const monthName = start.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    let listHtml = top5.map((item, i) => `
+      <div class="lb-item">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span>#${i + 1} <span class="lb-name" style="display:inline;">${item.n}</span><br>
+            <small style="color:var(--color-text-secondary);">⏱️ Time spent on Murli Quiz: ${formatTotalTime(item.d)}</small>
+          </span>
+          <span class="lb-score">${item.s} pts</span>
+        </div>
+      </div>`).join('') || `<p style="padding:20px;">No toppers found for ${monthName}.</p>`;
+
+    container.innerHTML = `
+      <div class="glass-card narrow-view">
+        <h2 style="margin-bottom:5px;">Monthly Toppers</h2>
+        <div style="font-size:12px; color:var(--color-text-secondary); margin-bottom:15px;">Period: ${monthName}</div>
+        <div class="lb-container">${listHtml}</div>
+        <button class="btn-primary" style="margin-top:24px;" onclick="location.reload()">Back to Home</button>
+      </div>`;
+  } catch (e) {
+    console.error(e);
+    container.innerHTML = `<div class="glass-card narrow-view"><h2>Error loading data</h2><button class="btn-primary" onclick="location.reload()">Back</button></div>`;
+  }
+}
+
+function getBlessingIndex(key) {
+  if (wrappedBlessingIndexByKey[key] === undefined) {
+    let hash = 0;
+    for (let i = 0; i < key.length; i++) {
+      hash = (hash * 31 + key.charCodeAt(i)) % 100000;
+    }
+    wrappedBlessingIndexByKey[key] = (hash + Math.floor(Math.random() * BK_BLESSINGS_50.length)) % BK_BLESSINGS_50.length;
+  }
+  return wrappedBlessingIndexByKey[key];
+}
+
+function shuffleBlessing(encodedKey) {
+  const key = decodeURIComponent(encodedKey);
+  const current = getBlessingIndex(key);
+  let next = Math.floor(Math.random() * BK_BLESSINGS_50.length);
+  if (next === current) next = (current + 1) % BK_BLESSINGS_50.length;
+  wrappedBlessingIndexByKey[key] = next;
+  selectWrappedPlayer(encodedKey, { skipScroll: true });
+}
+
+function buildBlessingCard(p) {
+  const idx = getBlessingIndex(p.key);
+  const quote = BK_BLESSINGS_50[idx];
+  const fullShareText = `Blessing #${idx + 1} for ${p.name}: "${quote}" — Happy New Year 2027!`;
+  const encodedText = encodeURIComponent(fullShareText);
+
+  return `
+    <div class="blessing-card">
+      <div class="blessing-hero-img-wrap">
+        <img
+          src="${BLESSING_IMAGE_SRC}"
+          alt="Avyakt Bapdada Blessing"
+          class="blessing-hero-img"
+          onerror="this.style.display='none';"
+        >
+        <div class="blessing-img-overlay">
+          <span class="blessing-badge">🕉️ Avyakt Bapdada Blessing #${idx + 1} of 50</span>
+          <div class="blessing-actions">
+            <button class="blessing-btn" onclick="shuffleBlessing('${encodeURIComponent(p.key)}')">🎲 Another Blessing</button>
+            <button class="blessing-btn" onclick="copyBlessing('${encodedText}', this)">Copy</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="blessing-body">
+        <div class="blessing-for">For ${p.name} • Rank #${p.rank} • ${p.score} pts</div>
+        <div class="blessing-quote">“${quote}”</div>
+      </div>
+
+      <div class="blessing-ny-footer">
+        ✨ Happy New Year 2027! May this year bring peace, purity, sweet remembrance, and radiant joy. ✨
+      </div>
+    </div>
+  `;
+}
+
+function copyBlessing(encodedText, btnEl) {
+  const text = decodeURIComponent(encodedText);
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => {
+      const prev = btnEl.textContent;
+      btnEl.textContent = "Copied ✓";
+      setTimeout(() => { btnEl.textContent = prev; }, 1600);
+    });
+  }
+}
+
+function recalculateLightningPodium() {
+  const slider = document.getElementById("lightning-ratio-slider");
+  if (slider) wrappedLightningRatio = Number(slider.value) / 100;
+
+  const minCompletedDays = Math.max(1, Math.ceil(wrappedMaxCompletedDays * wrappedLightningRatio));
+  const eligible = wrappedAllPlayers.filter(p => p.completedDays >= minCompletedDays && p.completedDuration > 0);
+  const fastestAvgSec = eligible.length ? Math.min(...eligible.map(p => p.completedDuration / p.completedDays)) : 1;
+
+  wrappedAllPlayers.forEach(p => {
+    if (p.completedDays > 0 && p.completedDuration > 0) {
+      p.avgFinishSec = p.completedDuration / p.completedDays;
+      const partScore = p.completedDays / wrappedMaxCompletedDays;
+      const speedScore = fastestAvgSec / p.avgFinishSec;
+      p.lightningComposite = 0.55 * partScore + 0.45 * speedScore;
+    } else {
+      p.avgFinishSec = null;
+      p.lightningComposite = 0;
+    }
+  });
+
+  const ratioLabel = document.getElementById("lightning-ratio-label");
+  if (ratioLabel) ratioLabel.textContent = `${Math.round(wrappedLightningRatio * 100)}% of max (${minCompletedDays}+ completed days)`;
+  const tagEl = document.getElementById("lightning-tag");
+  if (tagEl) tagEl.textContent = `55% Days + 45% Speed (${minCompletedDays}+ Completed Days)`;
+
+  const speedTop3 = [...eligible]
+    .sort((a, b) => (b.lightningComposite - a.lightningComposite) || (a.avgFinishSec - b.avgFinishSec))
+    .slice(0, 3);
+
+  const strip = document.getElementById("lightning-podium-strip");
+  if (!strip) return;
+
+  if (!speedTop3.length) {
+    strip.innerHTML = `<div class="podium-card" style="grid-column:1/-1; text-align:center; color:var(--color-text-secondary);">No players meet the ${minCompletedDays}+ completed days threshold.</div>`;
+  } else {
+    const medals = ["👑", "🥈", "🥉"];
+    strip.innerHTML = speedTop3.map((p, i) => {
+      const partPct = Math.round((p.completedDays / wrappedMaxCompletedDays) * 100);
+      return `
+        <div class="podium-card speed-card rank-${i + 1}" onclick="selectWrappedPlayer('${encodeURIComponent(p.key)}')">
+          <div class="podium-top">
+            <span class="podium-name">${medals[i]} ${p.name}</span>
+            <span class="podium-pts">${(p.lightningComposite * 100).toFixed(1)} idx</span>
+          </div>
+          <div class="podium-meta">${formatTotalTime(p.avgFinishSec)} avg • ${p.completedDays}/${wrappedMaxCompletedDays}d (${partPct}%)</div>
+        </div>`;
+    }).join("");
+  }
+
+  if (wrappedSelectedKey) {
+    selectWrappedPlayer(encodeURIComponent(wrappedSelectedKey), { skipScroll: true });
+  }
+}
+
+// ==========================================
+// CREATIVE YEAR-END STUDIO (JUL 1 – DEC 31, 2026)
+// ==========================================
+async function showYearEndStats() {
+  const container = document.getElementById('game-container');
+  container.innerHTML = `
+    <div class="glass-card narrow-view" style="padding: 44px 20px;">
+      <div style="font-size: 42px; margin-bottom: 12px;">⚡</div>
+      <div class="question-text" style="min-height:auto;">Crafting 2026 Year-End Studio...<br><small style="font-weight:500; color:var(--color-text-secondary);">July 1 – December 31, 2026</small></div>
+    </div>
+  `;
+
+  const year = 2026;
+  const start = new Date(year, 6, 1, 0, 0, 0, 0);
+  const end = new Date(year, 11, 31, 23, 59, 59, 999);
+
+  try {
+    const snap = await db.collection("leaderboard")
+      .where("timestamp", ">=", start)
+      .where("timestamp", "<=", end)
+      .get();
+
+    const docs = [];
+    snap.forEach(doc => docs.push(doc.data()));
+    docs.sort((a, b) => (a.timestamp?.toDate()?.getTime() || 0) - (b.timestamp?.toDate()?.getTime() || 0));
+
+    const firstAttempts = {};
+    docs.forEach(d => {
+      let rawName = (d.name || "").trim();
+      let lower = rawName.toLowerCase();
+      if (!rawName || lower === "player" || lower === "testrun") return;
+
+      const ts = d.timestamp?.toDate();
+      if (!ts) return;
+
+      const m = ts.getMonth();
+      const dayKey = `${ts.getFullYear()}-${m + 1}-${ts.getDate()}`;
+      const uniqueKey = `${lower}_${dayKey}`;
+
+      if (!firstAttempts[uniqueKey]) {
+        const displayName = rawName.length <= 2
+          ? rawName.toUpperCase()
+          : rawName.charAt(0).toUpperCase() + rawName.slice(1).toLowerCase();
+
+        const dur = Number(d.durationSeconds) || 0;
+        const isCompleted = d.status === "completed" && dur >= 10;
+
+        firstAttempts[uniqueKey] = {
+          key: lower, name: displayName, score: d.score || 0, duration: dur,
+          isCompleted, monthIndex: m,
+          dateLabel: ts.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+          tsMs: ts.getTime()
+        };
+      }
+    });
+
+    wrappedPlayersMap = {};
+    wrappedSelectedKey = "";
+    const monthNames = {
+      6: 'July', 7: 'August', 8: 'September',
+      9: 'October', 10: 'November', 11: 'December'
+    };
+    const monthlyBuckets = { 6: {}, 7: {}, 8: {}, 9: {}, 10: {}, 11: {} };
+
+    Object.values(firstAttempts).forEach(entry => {
+      if (!wrappedPlayersMap[entry.key]) {
+        wrappedPlayersMap[entry.key] = {
+          key: entry.key, name: entry.name, score: 0, duration: 0, days: 0,
+          completedDays: 0, completedDuration: 0, avgFinishSec: null,
+          lightningComposite: 0, peakScore: 0,
+          monthlyScores: { 6: 0, 7: 0, 8: 0, 9: 0, 10: 0, 11: 0 },
+          sessions: []
+        };
+      }
+      const p = wrappedPlayersMap[entry.key];
+      p.score += entry.score;
+      p.duration += entry.duration;
+      p.days += 1;
+      if (entry.isCompleted) { p.completedDays += 1; p.completedDuration += entry.duration; }
+      if (entry.score > p.peakScore) p.peakScore = entry.score;
+      if (p.monthlyScores[entry.monthIndex] !== undefined) p.monthlyScores[entry.monthIndex] += entry.score;
+      p.sessions.push({ dateLabel: entry.dateLabel, score: entry.score, duration: entry.duration, tsMs: entry.tsMs });
+
+      const bucket = monthlyBuckets[entry.monthIndex];
+      if (bucket) {
+        if (!bucket[entry.key]) bucket[entry.key] = { key: entry.key, name: entry.name, score: 0, duration: 0, days: 0 };
+        bucket[entry.key].score += entry.score;
+        bucket[entry.key].duration += entry.duration;
+        bucket[entry.key].days += 1;
+      }
+    });
+
+    wrappedAllPlayers = Object.values(wrappedPlayersMap)
+      .sort((a, b) => (b.score !== a.score ? b.score - a.score : a.duration - b.duration));
+
+    wrappedMaxCompletedDays = Math.max(1, ...wrappedAllPlayers.map(p => p.completedDays));
+    wrappedAllPlayers.forEach((p, idx) => { p.rank = idx + 1; p.sessions.sort((a, b) => a.tsMs - b.tsMs); });
+
+    if (wrappedAllPlayers.length === 0) {
+      container.innerHTML = `<div class="glass-card narrow-view"><h2>2026 Year-End Studio</h2><p style="margin:20px 0;">No records found for July–December 2026.</p><button class="btn-primary" onclick="location.reload()">Back</button></div>`;
+      return;
+    }
+
+    const maxScore = wrappedAllPlayers[0].score || 1;
+    const totalHours = (wrappedAllPlayers.reduce((s, p) => s + p.duration, 0) / 3600).toFixed(1);
+
+    const renderPodiumCards = (list, mode) => list.map((p, i) => {
+      const medal = i === 0 ? '👑' : i === 1 ? '🥈' : '🥉';
+      const metric = mode === 'days' ? `${p.days} days` : `${p.score} pts`;
+      const meta = mode === 'days' ? `${p.score} pts • ${formatTotalTime(p.duration)}` : `${p.days} days • ${formatTotalTime(p.duration)}`;
+      const extraClass = mode === 'days' ? 'days-card' : '';
+      return `
+        <div class="podium-card ${extraClass} rank-${i + 1}" onclick="selectWrappedPlayer('${encodeURIComponent(p.key)}')">
+          <div class="podium-top">
+            <span class="podium-name">${medal} ${p.name}</span>
+            <span class="podium-pts">${metric}</span>
+          </div>
+          <div class="podium-meta">${meta}</div>
+        </div>`;
+    }).join('');
+
+    const scoreTop3 = wrappedAllPlayers.slice(0, 3);
+    const daysTop3 = [...wrappedAllPlayers].sort((a, b) => (b.days !== a.days ? b.days - a.days : b.score - a.score)).slice(0, 3);
+
+    const monthlyWinners = [6, 7, 8, 9, 10, 11].map(m => {
+      const candidates = Object.values(monthlyBuckets[m]).sort((a, b) => (b.score !== a.score ? b.score - a.score : a.duration - b.duration));
+      return { month: monthNames[m], winner: candidates[0] || null };
+    });
+    const maxMonthScore = Math.max(1, ...monthlyWinners.map(x => x.winner ? x.winner.score : 0));
+
+    const monthlyTopperRows = monthlyWinners.map(({ month, winner }) => {
+      if (!winner) return `<tr><td><b>${month}</b></td><td colspan="3" style="color:var(--color-text-secondary);">No entries</td></tr>`;
+      const pct = Math.round((winner.score / maxMonthScore) * 100);
+      return `
+        <tr onclick="selectWrappedPlayer('${encodeURIComponent(winner.key)}')">
+          <td><b>${month}</b></td>
+          <td><b>${winner.name}</b> <small style="color:var(--color-text-secondary);">(${winner.days}d)</small><div class="mini-bar-track"><div class="mini-bar-fill" style="width:${pct}%"></div></div></td>
+          <td style="text-align:right; font-weight:800; color:var(--color-accent);">${winner.score}</td>
+          <td style="text-align:right; font-size:12px;">${formatTotalTime(winner.duration)}</td>
+        </tr>`;
+    }).join('');
+
+    const tableRows = wrappedAllPlayers.map(p => {
+      const medal = p.rank === 1 ? '🥇' : p.rank === 2 ? '🥈' : p.rank === 3 ? '🥉' : `#${p.rank}`;
+      const pct = Math.round((p.score / maxScore) * 100);
+      return `
+        <tr id="row-${encodeURIComponent(p.key)}" onclick="selectWrappedPlayer('${encodeURIComponent(p.key)}')">
+          <td><span class="badge-rank">${medal}</span></td>
+          <td><b>${p.name}</b> <small style="color:var(--color-text-secondary);">(${p.days}d)</small><div class="mini-bar-track"><div class="mini-bar-fill" style="width:${pct}%"></div></div></td>
+          <td style="text-align:right; font-weight:800; color:var(--color-accent);">${p.score}</td>
+          <td style="text-align:right; font-size:12px;">${formatTotalTime(p.duration)}</td>
+        </tr>`;
+    }).join('');
+
+    const dropdownOptions = wrappedAllPlayers.slice().sort((a, b) => a.name.localeCompare(b.name))
+      .map(p => `<option value="${encodeURIComponent(p.key)}">${p.name} — ${p.score} pts (${formatTotalTime(p.duration)})</option>`).join('');
+
+    const quickChips = wrappedAllPlayers.slice(0, 5)
+      .map(p => `<button class="mini-chip" onclick="selectWrappedPlayer('${encodeURIComponent(p.key)}')">${p.name}</button>`).join('');
+
+    container.innerHTML = `
+      <div class="glass-card">
+        <div class="hero-banner">
+          <div style="text-align:left; position:relative; z-index:1;">
+            <div class="hero-pill">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.26L22 9.27l-5 4.87L18.18 21 12 17.77 5.82 21 7 14.14 2 9.27l7.1-1.01L12 2z"/></svg>
+              2026 Half-Year Studio
+            </div>
+            <div class="hero-title">Jul–Dec Murli Wrapped</div>
+            <div class="hero-sub">${wrappedAllPlayers.length} players • ${totalHours}h total study time • Max ${wrappedMaxCompletedDays} completed days</div>
+          </div>
+          <button class="btn-primary" style="width:auto; padding:11px 20px; font-size:13px; background:rgba(255,255,255,0.18); border:1px solid rgba(255,255,255,0.3); position:relative; z-index:1;" onclick="location.reload()">← Back to Quiz</button>
+        </div>
+
+        <div class="podium-section">
+          <div class="podium-section-header">
+            <span class="podium-heading">🔥 Score Titans</span>
+            <span class="podium-tag tag-score">Top 3 by Score</span>
+          </div>
+          <div class="podium-strip">${renderPodiumCards(scoreTop3, 'score')}</div>
+        </div>
+
+        <div class="podium-section">
+          <div class="podium-section-header">
+            <span class="podium-heading">📅 Streak Legends</span>
+            <span class="podium-tag tag-days">Most Days Participated</span>
+          </div>
+          <div class="podium-strip">${renderPodiumCards(daysTop3, 'days')}</div>
+        </div>
+
+        <div class="podium-section">
+          <div class="podium-section-header">
+            <span class="podium-heading">⚡ Lightning Finishers</span>
+            <span id="lightning-tag" class="podium-tag tag-speed">55% Days + 45% Speed</span>
+          </div>
+          <div class="slider-bar">
+            <span>Min participation:</span>
+            <input id="lightning-ratio-slider" type="range" min="10" max="90" step="5" value="${Math.round(wrappedLightningRatio * 100)}" oninput="recalculateLightningPodium()">
+            <span id="lightning-ratio-label">50% of max</span>
+          </div>
+          <div id="lightning-podium-strip" class="podium-strip"></div>
+        </div>
+
+        <div class="wrapped-top-row">
+          <div class="panel-box">
+            <div class="panel-title"><span>🏆 Leaderboard (All Names)</span><span style="font-weight:600; text-transform:none;">Click to inspect</span></div>
+            <div class="table-scroll"><table class="stats-table"><thead><tr><th>#</th><th>Player</th><th style="text-align:right;">Pts</th><th style="text-align:right;">Time</th></tr></thead><tbody>${tableRows}</tbody></table></div>
+          </div>
+
+          <div class="panel-box">
+            <div class="panel-title">🎯 Player Spotlight Picker</div>
+            <div class="modern-select-wrap">
+              <select id="player-dropdown" class="modern-select" onchange="selectWrappedPlayer(this.value)">
+                <option value="">-- Select a Player --</option>
+                ${dropdownOptions}
+              </select>
+            </div>
+            <div class="selector-chip-bar">${quickChips}</div>
+            <p class="dropdown-hint">Select any participant to reveal their Avyakt Bapdada blessing card, Happy New Year 2027 wish, and charts.</p>
+          </div>
+        </div>
+
+        <div class="panel-box" style="margin-top: 16px;">
+          <div class="panel-title"><span>📅 Monthly Toppers (Jul–Dec 2026)</span><span style="font-weight:600; text-transform:none;">Tap winner for graphs</span></div>
+          <div class="table-scroll" style="max-height:none;"><table class="stats-table"><thead><tr><th>Month</th><th>Top Scorer</th><th style="text-align:right;">Score</th><th style="text-align:right;">Time</th></tr></thead><tbody>${monthlyTopperRows}</tbody></table></div>
+        </div>
+
+        <div id="player-spotlight" class="empty-state">
+          ✨ Pick any podium card, dropdown name, or table row above to unlock that participant's blessing card and analytics.
+        </div>
+      </div>
+    `;
+
+    recalculateLightningPodium();
+  } catch (e) {
+    console.error(e);
+    container.innerHTML = `<div class="glass-card narrow-view"><h2>Error loading 2026 stats</h2><button class="btn-primary" style="margin-top:16px;" onclick="location.reload()">Back</button></div>`;
+  }
+}
+
+function selectWrappedPlayer(encodedKey, opts = {}) {
+  const spotlight = document.getElementById('player-spotlight');
+  const dropdown = document.getElementById('player-dropdown');
+
+  document.querySelectorAll('table.stats-table tr.active-row').forEach(r => r.classList.remove('active-row'));
+
+  if (!encodedKey) {
+    wrappedSelectedKey = "";
+    if (dropdown) dropdown.value = "";
+    spotlight.className = "empty-state";
+    spotlight.innerHTML = `✨ Pick any podium card, dropdown name, or table row above to unlock that participant's blessing card and analytics.`;
+    return;
+  }
+
+  const key = decodeURIComponent(encodedKey);
+  const p = wrappedPlayersMap[key];
+  if (!p) return;
+
+  wrappedSelectedKey = key;
+  if (dropdown) dropdown.value = encodedKey;
+  const rowEl = document.getElementById(`row-${encodedKey}`);
+  if (rowEl) rowEl.classList.add('active-row');
+
+  const avgScore = p.days > 0 ? (p.score / p.days).toFixed(1) : '0.0';
+  const maxPossible = p.days * questions.length;
+  const missed = Math.max(0, maxPossible - p.score);
+  const accuracyPct = maxPossible > 0 ? Math.round((p.score / maxPossible) * 100) : 0;
+  const speedText = p.avgFinishSec !== null ? `${formatTotalTime(p.avgFinishSec)} avg (${p.completedDays}/${wrappedMaxCompletedDays}d)` : 'No completed 10-Q runs';
+
+  spotlight.className = "";
+  spotlight.innerHTML = `
+    <div class="spotlight-header">
+      <div class="spotlight-name">${p.name}</div>
+      <div class="spotlight-sub">Rank #${p.rank} of ${wrappedAllPlayers.length} • ${accuracyPct}% Accuracy • ${speedText}</div>
+      <div class="kpi-row">
+        <div class="kpi-box"><div class="kpi-val">${p.score}</div><div class="kpi-lbl">Total Points</div></div>
+        <div class="kpi-box"><div class="kpi-val">${formatTotalTime(p.duration)}</div><div class="kpi-lbl">Total Time</div></div>
+        <div class="kpi-box"><div class="kpi-val">${p.days}</div><div class="kpi-lbl">Days Played</div></div>
+        <div class="kpi-box"><div class="kpi-val">${avgScore}</div><div class="kpi-lbl">Avg / Day</div></div>
+      </div>
+    </div>
+
+    ${buildBlessingCard(p)}
+
+    <div class="charts-grid">
+      <div class="chart-card"><div class="chart-title">Monthly Score Wave (Jul–Dec)</div><canvas id="monthlyChart" height="230"></canvas></div>
+      <div class="chart-card"><div class="chart-title">Accuracy Ring</div><canvas id="accuracyChart" height="230"></canvas><div class="ring-center-label"><div class="ring-pct">${accuracyPct}%</div><div class="ring-sub">Accuracy</div></div></div>
+      <div class="chart-card full-span"><div class="chart-title">6-Axis Player DNA Radar (vs. Cohort Benchmark)</div><canvas id="radarChart" height="150"></canvas></div>
+      <div class="chart-card full-span"><div class="chart-title">Daily Rhythm: Score Bars vs. Study Minutes</div><canvas id="dailyChart" height="130"></canvas></div>
+    </div>
+  `;
+
+  const mCtx = document.getElementById('monthlyChart').getContext('2d');
+  const grad = mCtx.createLinearGradient(0, 0, 0, 240);
+  grad.addColorStop(0, 'rgba(79, 70, 229, 0.36)');
+  grad.addColorStop(1, 'rgba(236, 72, 153, 0.02)');
+
+  if (monthlyChartInstance) monthlyChartInstance.destroy();
+  monthlyChartInstance = new Chart(mCtx, {
+    type: 'line',
+    data: {
+      labels: ['Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+      datasets: [{
+        label: 'Points', data: [6, 7, 8, 9, 10, 11].map(m => p.monthlyScores[m] || 0),
+        borderColor: '#4f46e5', backgroundColor: grad, fill: true, tension: 0.42, borderWidth: 3,
+        pointRadius: 5, pointHoverRadius: 8, pointBackgroundColor: '#ec4899', pointBorderColor: '#ffffff', pointBorderWidth: 2
+      }]
+    },
+    options: { responsive: true, interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, grid: { color: 'rgba(0,0,0,0.05)' } }, x: { grid: { display: false } } } }
+  });
+
+  if (accuracyChartInstance) accuracyChartInstance.destroy();
+  accuracyChartInstance = new Chart(document.getElementById('accuracyChart'), {
+    type: 'doughnut',
+    data: { labels: ['Correct', 'Missed'], datasets: [{ data: [p.score, missed], backgroundColor: ['#10b981', 'rgba(148, 163, 184, 0.22)'], borderWidth: 0, hoverOffset: 6 }] },
+    options: { responsive: true, cutout: '74%', plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 12 } } } } }
+  });
+
+  const maxCohortScore = Math.max(1, ...wrappedAllPlayers.map(x => x.score));
+  const maxCohortDays = Math.max(1, ...wrappedAllPlayers.map(x => x.days));
+  const maxCohortPeak = Math.max(1, ...wrappedAllPlayers.map(x => x.peakScore));
+  const maxLightning = Math.max(0.01, ...wrappedAllPlayers.map(x => x.lightningComposite));
+  const activeMonths = Object.values(p.monthlyScores).filter(v => v > 0).length;
+
+  if (radarChartInstance) radarChartInstance.destroy();
+  radarChartInstance = new Chart(document.getElementById('radarChart'), {
+    type: 'radar',
+    data: {
+      labels: ['Total Score', 'Days Streak', 'Accuracy', 'Lightning Index', 'Peak Session', 'Month Span'],
+      datasets: [{
+        label: p.name,
+        data: [
+          Math.round((p.score / maxCohortScore) * 100), Math.round((p.days / maxCohortDays) * 100),
+          accuracyPct, Math.round((p.lightningComposite / maxLightning) * 100),
+          Math.round((p.peakScore / maxCohortPeak) * 100), Math.round((activeMonths / 6) * 100)
+        ],
+        fill: true, backgroundColor: 'rgba(79, 70, 229, 0.22)', borderColor: '#4f46e5',
+        borderWidth: 2.5, pointBackgroundColor: '#ec4899', pointBorderColor: '#fff', pointRadius: 4
+      }]
+    },
+    options: { responsive: true, plugins: { legend: { display: false } }, scales: { r: { min: 0, max: 100, ticks: { stepSize: 25, backdropColor: 'transparent', font: { size: 10 } }, grid: { color: 'rgba(79, 70, 229, 0.14)' }, angleLines: { color: 'rgba(79, 70, 229, 0.14)' }, pointLabels: { font: { size: 12, weight: '700' }, color: '#141622' } } } }
+  });
+
+  const recentSessions = p.sessions.slice(-20);
+  if (dailyChartInstance) dailyChartInstance.destroy();
+  dailyChartInstance = new Chart(document.getElementById('dailyChart'), {
+    data: {
+      labels: recentSessions.map(s => s.dateLabel),
+      datasets: [
+        { type: 'bar', label: 'Score (pts)', data: recentSessions.map(s => s.score), backgroundColor: 'rgba(79, 70, 229, 0.8)', borderRadius: 8, yAxisID: 'y' },
+        { type: 'line', label: 'Time (mins)', data: recentSessions.map(s => +(s.duration / 60).toFixed(2)), borderColor: '#ec4899', backgroundColor: '#ec4899', tension: 0.35, borderWidth: 2.5, pointRadius: 4, yAxisID: 'y1' }
+      ]
+    },
+    options: { responsive: true, interaction: { mode: 'index', intersect: false }, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 12 } } } }, scales: { y: { type: 'linear', position: 'left', beginAtZero: true, title: { display: true, text: 'Points' }, grid: { color: 'rgba(0,0,0,0.05)' } }, y1: { type: 'linear', position: 'right', beginAtZero: true, title: { display: true, text: 'Minutes' }, grid: { drawOnChartArea: false } }, x: { grid: { display: false } } } }
+  });
+
+  if (!opts.skipScroll) spotlight.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+</script>
+</body>
+</html>
